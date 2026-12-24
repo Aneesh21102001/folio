@@ -1,0 +1,10 @@
+name = "folio"
+main = "dist/server/index.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "folio-db"
+database_id = "8aff2dde-184a-4242-8144-e42ffe5941ad"
+migrations_dir = "drizzle"

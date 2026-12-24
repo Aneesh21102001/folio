@@ -1,0 +1,1 @@
+{"name":"folio-docs","version":"1.0.0","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"dev":"node scripts/local.mjs","start":"node scripts/local.mjs","test":"node --test tests/*.test.mjs","build":"node scripts/build.mjs"},"devDependencies":{"wrangler":"^4.177.0"}}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+.wrangler/
+.openai/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.dev.vars

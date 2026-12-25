@@ -14,11 +14,14 @@ export class DocumentService {
   }
 
   async list(user) {
-    return this.repo.list(user);
+    return this.repo.list(
+        user,
+        Boolean(this.userRepository)
+    );
   }
 
   async get(id, user) {
-    const doc = await this.repo.accessible(id, user);
+    const doc = await this.repo.accessible(id, user, Boolean(this.userRepository));
 
     if (!doc) {
       throw new HttpError(
@@ -28,9 +31,12 @@ export class DocumentService {
     }
 
     const permissions =
-        this.userRepository && doc.owner_id !== user
-            ? []
-            : await this.repo.shares(id);
+      this.userRepository && doc.owner_id !== user
+          ? []
+          : await this.repo.shares(
+              id,
+              Boolean(this.userRepository)
+          );
 
     return {
       ...doc,

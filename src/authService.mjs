@@ -30,11 +30,11 @@ export class AuthService {
 
         if (
             !this.passwordHasher.isValidInput(password) ||
-            [...password].length < 15
+            [...password].length < 8
         ) {
             throw new HttpError(
                 400,
-                'Password must contain at least 15 characters'
+                'Password must contain at least 8 characters'
             );
         }
     }

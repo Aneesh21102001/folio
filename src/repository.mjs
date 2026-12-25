@@ -6,13 +6,14 @@ export class DocumentRepository {
     this.db = db;
   }
 
-  async list(user) {
+  async list(user, includeProfiles = false) {
     const result = await this.db
       .prepare(`
         SELECT
           d.id,
           d.title,
           d.owner_id,
+          ${includeProfiles ? 'owner.display_name AS owner_name,' : ''}
           d.updated_at,
           d.revision,
 
@@ -28,6 +29,10 @@ export class DocumentRepository {
           ) AS shared_count
 
         FROM documents d
+
+        ${includeProfiles
+          ? 'LEFT JOIN users owner ON owner.id = d.owner_id'
+          : ''}
 
         LEFT JOIN shares access
           ON access.document_id = d.id
@@ -47,11 +52,13 @@ export class DocumentRepository {
     return result.results;
   }
 
-  async accessible(id, user) {
+  async accessible(id, user, includeProfiles = false) {
     return this.db
       .prepare(`
         SELECT
           d.*,
+
+          ${includeProfiles ? 'owner.display_name AS owner_name,' : ''}
 
           CASE
             WHEN d.owner_id = ? THEN 'owner'
@@ -59,6 +66,10 @@ export class DocumentRepository {
           END AS access_role
 
         FROM documents d
+
+        ${includeProfiles
+          ? 'LEFT JOIN users owner ON owner.id = d.owner_id'
+          : ''}
 
         LEFT JOIN shares access
           ON access.document_id = d.id
@@ -146,18 +157,24 @@ export class DocumentRepository {
     return result.meta.changes;
   }
 
-  async shares(id) {
-    const result = await this.db
-      .prepare(`
+  async shares(id, includeProfiles = false) {
+    const result = await this.db.prepare(`
         SELECT
-          user_id,
-          role
-        FROM shares
-        WHERE document_id = ?
-        ORDER BY user_id
-      `)
-      .bind(id)
-      .all();
+            s.user_id,
+            s.role
+            ${includeProfiles
+                ? ', u.display_name, u.email'
+                : ''}
+
+        FROM shares s
+
+        ${includeProfiles
+            ? 'LEFT JOIN users u ON u.id = s.user_id'
+            : ''}
+
+        WHERE s.document_id = ?
+        ORDER BY s.user_id
+    `).bind(id).all();
 
     return result.results;
   }

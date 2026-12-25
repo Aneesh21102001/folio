@@ -42,13 +42,34 @@ import {
 const assets = ${JSON.stringify(assets)};
 
 export default {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
+        if (!ctx?.access) {
+            return withSecurityHeaders(
+                new Response('Development access required.', {
+                    status: 403
+                }),
+                request.url
+            );
+        }
         const path = new URL(request.url).pathname;
 
         let response;
 
         if (path.startsWith('/api/')) {
-            response = await api(request, env.DB);
+            if (env.FOLIO_ENV !== 'development') {
+                response = new Response(
+                    'Invalid environment configuration.',
+                    { status: 503 }
+                );
+            } else {
+                response = await api(request, env.DB, {
+                    enableAuth: true,
+
+                    clientIp:
+                        request.headers.get('CF-Connecting-IP') ||
+                        'unknown'
+                });
+            }
 
         } else {
             const asset = assets[path];

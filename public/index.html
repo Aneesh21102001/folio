@@ -1,10 +1,495 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Folio · Shared documents</title><link rel="stylesheet" href="/styles.css"><script type="module" src="/app.js"></script></head>
-<body>
-<header class="top"><a class="brand" href="/" aria-label="Folio home"><span class="logo">F</span><span>folio<span class="brand-dot">.</span></span></a><div class="top-right"><span class="demo-label">Demo workspace</span><label class="account"><span id="avatar" class="avatar">AM</span><select id="user" aria-label="Switch demo user"></select></label></div></header>
-<main class="shell"><aside class="sidebar"><div class="side-heading"><span>WORKSPACE</span></div><button id="new" class="primary new">＋ New document</button><button id="import" class="secondary import">↑ Import text file</button><input type="file" id="file" accept=".txt,text/plain" hidden><p class="file-hint">UTF-8 .txt files only · 150 KB max</p><div class="nav-label">Library</div><button class="nav active" data-filter="all"><span>▤</span> All documents <small id="count-all">0</small></button><button class="nav" data-filter="owned"><span>▱</span> Owned by me <small id="count-owned">0</small></button><button class="nav" data-filter="shared"><span>♧</span> Shared with me <small id="count-shared">0</small></button><div class="side-footer"><strong>Working together, simply.</strong><p>Switch demo users to test sharing. No passwords required.</p></div></aside>
-<section class="library"><div class="library-head"><div><p class="eyebrow">YOUR DOCUMENTS</p><h1 id="list-title">All documents</h1></div><button class="icon refresh" id="refresh" title="Refresh documents" aria-label="Refresh documents">↻</button></div><label class="search"><span>⌕</span><input id="search" placeholder="Search documents" aria-label="Search documents"></label><div class="list-meta" id="list-meta"></div><div id="list" aria-label="Documents"></div></section>
-<section class="main"><div id="empty" class="empty"><div class="paper-icon"><span></span><span></span><span></span></div><h2>A little space for big ideas.</h2><p>Open a document from the library, or start with a blank page.</p><button class="primary" id="empty-new">＋ New document</button></div><div id="workspace" hidden><div class="document-head"><div class="doc-name"><input id="title" aria-label="Document title" maxlength="120" placeholder="Untitled document"><div class="detail"><span id="access-label"></span><span class="separator">·</span><span id="save-status" role="status"></span></div></div><div class="doc-actions"><button id="save" class="secondary">Save</button><button id="share" class="primary">Share</button></div></div><div class="toolbar" role="toolbar" aria-label="Text formatting"><select id="format" aria-label="Paragraph style"><option value="p">Normal text</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option></select><span class="tool-divider"></span><button class="tool bold" data-command="bold" title="Bold (Ctrl+B)" aria-label="Bold">B</button><button class="tool italic" data-command="italic" title="Italic (Ctrl+I)" aria-label="Italic">I</button><button class="tool underline" data-command="underline" title="Underline (Ctrl+U)" aria-label="Underline">U</button><span class="tool-divider"></span><button class="tool" data-command="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">☷</button><button class="tool" data-command="insertOrderedList" title="Numbered list" aria-label="Numbered list">ℕ</button><span class="tool-divider"></span><button class="tool" data-command="undo" title="Undo" aria-label="Undo">↶</button><button class="tool" data-command="redo" title="Redo" aria-label="Redo">↷</button></div><div class="canvas"><article id="editor" class="page" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Document content" spellcheck="true"></article></div><div class="editor-footer"><span id="words">0 words</span><span id="footer-status">Changes are saved to the server</span></div></div></section></main>
-<div id="toast" role="alert" hidden></div>
-<dialog id="share-dialog"><div class="modal-head"><div><p class="eyebrow">COLLABORATE</p><h2>Share document</h2></div><button id="close-share" class="icon" aria-label="Close sharing">×</button></div><p id="share-description"></p><div id="people"></div><form id="grant-form"><label for="recipient">Add a teammate</label><div class="grant-row"><select id="recipient" aria-label="Teammate"></select><select id="grant-role" aria-label="Access role"><option value="viewer">Viewer</option><option value="editor">Editor</option></select><button class="primary" type="submit">Grant access</button></div><p class="file-hint">Viewers can read; editors can edit. Only the owner can manage access.</p></form></dialog>
-</body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    >
+
+    <title>Folio · Shared documents</title>
+
+    <link
+      rel="stylesheet"
+      href="/styles.css"
+    >
+
+    <script
+      type="module"
+      src="/app.js"
+    ></script>
+  </head>
+
+  <body>
+    <header class="top">
+        <a class="brand" href="/" aria-label="Folio home">
+            <span class="logo">F</span>
+            <span>folio<span class="brand-dot">.</span></span>
+        </a>
+
+        <div class="top-right" id="account-controls" hidden>
+            <div class="account">
+                <span id="avatar" class="avatar"></span>
+                <span id="account-name"></span>
+            </div>
+
+            <button id="logout" class="secondary">
+                Sign out
+            </button>
+        </div>
+    </header>
+
+    <section id="auth-view" class="auth-view">
+        <div class="auth-card">
+
+            <h1 id="auth-title">Welcome back.</h1>
+
+            <p id="auth-description">
+                Sign in to your Folio workspace.
+            </p>
+
+            <form id="auth-form">
+
+                <div id="name-field" hidden>
+                    <label for="auth-name">Full name</label>
+
+                    <input
+                        id="auth-name"
+                        type="text"
+                        autocomplete="name"
+                        maxlength="80"
+                        placeholder="Your name"
+                    >
+                </div>
+
+                <label for="auth-email">Email address</label>
+
+                <input
+                    id="auth-email"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@example.com"
+                    required
+                >
+
+                <label for="auth-password">Password</label>
+
+                <input
+                    id="auth-password"
+                    type="password"
+                    autocomplete="current-password"
+                    placeholder="Enter your password"
+                    required
+                >
+
+                <p id="password-hint" class="auth-hint" hidden>
+                    Use at least 8 characters.
+                </p>
+
+                <p id="auth-error" role="alert" hidden></p>
+
+                <button
+                    id="auth-submit"
+                    class="primary"
+                    type="submit"
+                >
+                    Sign in
+                </button>
+
+            </form>
+
+            <div class="auth-switch">
+                <span id="auth-switch-text">New to Folio?</span>
+
+                <button id="auth-switch" type="button">
+                    Create an account
+                </button>
+            </div>
+
+        </div>
+    </section>
+
+    <main id="app-shell" class="shell" hidden>
+
+      <aside class="sidebar">
+        <div class="side-heading">
+          <span>WORKSPACE</span>
+        </div>
+
+        <button
+          id="new"
+          class="primary new"
+        >
+          ＋ New document
+        </button>
+
+        <button
+          id="import"
+          class="secondary import"
+        >
+          ↑ Import text file
+        </button>
+
+        <input
+          type="file"
+          id="file"
+          accept=".txt,text/plain"
+          hidden
+        >
+
+        <p class="file-hint">
+          UTF-8 .txt files only · 150 KB max
+        </p>
+
+        <div class="nav-label">
+          Library
+        </div>
+
+        <button
+          class="nav active"
+          data-filter="all"
+        >
+          <span>▤</span>
+          All documents
+          <small id="count-all">0</small>
+        </button>
+
+        <button
+          class="nav"
+          data-filter="owned"
+        >
+          <span>▱</span>
+          Owned by me
+          <small id="count-owned">0</small>
+        </button>
+
+        <button
+          class="nav"
+          data-filter="shared"
+        >
+          <span>♧</span>
+          Shared with me
+          <small id="count-shared">0</small>
+        </button>
+
+        <div class="side-footer">
+          <strong>
+            Working together, simply.
+          </strong>
+
+          <p>Create documents and share them with your teammates.</p>
+        </div>
+      </aside>
+
+      <section class="library">
+        <div class="library-head">
+          <div>
+            <p class="eyebrow">
+              YOUR DOCUMENTS
+            </p>
+
+            <h1 id="list-title">
+              All documents
+            </h1>
+          </div>
+
+          <button
+            class="icon refresh"
+            id="refresh"
+            title="Refresh documents"
+            aria-label="Refresh documents"
+          >
+            ↻
+          </button>
+        </div>
+
+        <label class="search">
+          <span>⌕</span>
+
+          <input
+            id="search"
+            placeholder="Search documents"
+            aria-label="Search documents"
+          >
+        </label>
+
+        <div
+          class="list-meta"
+          id="list-meta"
+        ></div>
+
+        <div
+          id="list"
+          aria-label="Documents"
+        ></div>
+      </section>
+
+      <section class="main">
+
+        <div
+          id="empty"
+          class="empty"
+        >
+          <div class="paper-icon">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+
+          <h2>
+            A little space for big ideas.
+          </h2>
+
+          <p>
+            Open a document from the library,
+            or start with a blank page.
+          </p>
+
+          <button
+            class="primary"
+            id="empty-new"
+          >
+            ＋ New document
+          </button>
+        </div>
+
+        <div id="workspace" hidden>
+
+          <div class="document-head">
+            <div class="doc-name">
+              <input
+                id="title"
+                aria-label="Document title"
+                maxlength="120"
+                placeholder="Untitled document"
+              >
+
+              <div class="detail">
+                <span id="access-label"></span>
+
+                <span class="separator">
+                  ·
+                </span>
+
+                <span
+                  id="save-status"
+                  role="status"
+                ></span>
+              </div>
+            </div>
+
+            <div class="doc-actions">
+              <button
+                id="save"
+                class="secondary"
+              >
+                Save
+              </button>
+
+              <button
+                id="share"
+                class="primary"
+              >
+                Share
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="toolbar"
+            role="toolbar"
+            aria-label="Text formatting"
+          >
+            <select
+              id="format"
+              aria-label="Paragraph style"
+            >
+              <option value="p">
+                Normal text
+              </option>
+
+              <option value="h1">
+                Heading 1
+              </option>
+
+              <option value="h2">
+                Heading 2
+              </option>
+
+              <option value="h3">
+                Heading 3
+              </option>
+            </select>
+
+            <span class="tool-divider"></span>
+
+            <button
+              class="tool bold"
+              data-command="bold"
+              title="Bold (Ctrl+B)"
+              aria-label="Bold"
+            >
+              B
+            </button>
+
+            <button
+              class="tool italic"
+              data-command="italic"
+              title="Italic (Ctrl+I)"
+              aria-label="Italic"
+            >
+              I
+            </button>
+
+            <button
+              class="tool underline"
+              data-command="underline"
+              title="Underline (Ctrl+U)"
+              aria-label="Underline"
+            >
+              U
+            </button>
+
+            <span class="tool-divider"></span>
+
+            <button
+              class="tool"
+              data-command="insertUnorderedList"
+              title="Bulleted list"
+              aria-label="Bulleted list"
+            >
+              ☷
+            </button>
+
+            <button
+              class="tool"
+              data-command="insertOrderedList"
+              title="Numbered list"
+              aria-label="Numbered list"
+            >
+              ℕ
+            </button>
+
+            <span class="tool-divider"></span>
+
+            <button
+              class="tool"
+              data-command="undo"
+              title="Undo"
+              aria-label="Undo"
+            >
+              ↶
+            </button>
+
+            <button
+              class="tool"
+              data-command="redo"
+              title="Redo"
+              aria-label="Redo"
+            >
+              ↷
+            </button>
+          </div>
+
+          <div class="canvas">
+            <article
+              id="editor"
+              class="page"
+              contenteditable="true"
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Document content"
+              spellcheck="true"
+            ></article>
+          </div>
+
+          <div class="editor-footer">
+            <span id="words">
+              0 words
+            </span>
+
+            <span id="footer-status">
+              Changes are saved to the server
+            </span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div
+      id="toast"
+      role="alert"
+      hidden
+    ></div>
+
+    <dialog id="share-dialog">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">
+            COLLABORATE
+          </p>
+
+          <h2>
+            Share document
+          </h2>
+        </div>
+
+        <button
+          id="close-share"
+          class="icon"
+          aria-label="Close sharing"
+        >
+          ×
+        </button>
+      </div>
+
+      <p id="share-description"></p>
+
+      <div id="people"></div>
+
+      <form id="grant-form">
+        <label for="recipient">
+          Add a teammate
+        </label>
+
+        <div class="grant-row">
+          <input
+            id="recipient"
+            type="email"
+            aria-label="Teammate email address"
+            placeholder="Email address"
+            maxlength="254"
+            required
+          >
+
+          <select
+            id="grant-role"
+            aria-label="Access role"
+          >
+            <option value="viewer">
+              Viewer
+            </option>
+
+            <option value="editor">
+              Editor
+            </option>
+          </select>
+
+          <button
+            class="primary"
+            type="submit"
+          >
+            Grant access
+          </button>
+        </div>
+
+        <p class="file-hint">
+          Viewers can read; editors can edit.
+          Only the owner can manage access.
+        </p>
+      </form>
+    </dialog>
+  </body>
+</html>

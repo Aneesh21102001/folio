@@ -35,30 +35,40 @@ for (const [route, file, type] of [
 const code = `
 import { api } from './src/api.mjs';
 
+import {
+    withSecurityHeaders
+} from './src/securityHeaders.mjs';
+
 const assets = ${JSON.stringify(assets)};
 
 export default {
     async fetch(request, env) {
         const path = new URL(request.url).pathname;
 
+        let response;
+
         if (path.startsWith('/api/')) {
-            return api(request, env.DB);
+            response = await api(request, env.DB);
+
+        } else {
+            const asset = assets[path];
+
+            response = asset
+                ? new Response(asset.body, {
+                    headers: {
+                        'Content-Type':
+                            asset.type + '; charset=utf-8'
+                    }
+                })
+                : new Response('Not found', {
+                    status: 404
+                });
         }
 
-        const asset = assets[path];
-
-        if (!asset) {
-            return new Response('Not found', {
-                status: 404
-            });
-        }
-
-        return new Response(asset.body, {
-            headers: {
-                'Content-Type': asset.type + '; charset=utf-8',
-                'X-Content-Type-Options': 'nosniff'
-            }
-        });
+        return withSecurityHeaders(
+            response,
+            request.url
+        );
     }
 };
 `;

@@ -28,7 +28,8 @@ test('migrations apply automatically and are not repeated', async () => {
             [
                 '0000_documents.sql',
                 '0001_share_roles.sql',
-                '0002_authentication.sql'
+                '0002_authentication.sql',
+                '0003_auth_rate_limits.sql'
             ]
         );
 
@@ -44,6 +45,7 @@ test('migrations apply automatically and are not repeated', async () => {
         assert.ok(tableNames.includes('sessions'));
         assert.ok(tableNames.includes('documents'));
         assert.ok(tableNames.includes('shares'));
+        assert.ok(tableNames.includes('auth_rate_limits'));
 
         db.close();
         db = undefined;

@@ -11,11 +11,70 @@ export function json(data, status = 200, headers = {}) {
     });
 }
 
-export async function body(request, maxLength = 1600000) {
-    const raw = await request.text();
+export async function body(request, maxBytes = 1600000) {
+    const declaredLength =
+        request.headers.get('Content-Length');
 
-    if (raw.length > maxLength) {
-        throw new HttpError(413, 'Request is too large.');
+    if (
+        declaredLength !== null &&
+        Number(declaredLength) > maxBytes
+    ) {
+        throw new HttpError(
+            413,
+            'Request is too large.'
+        );
+    }
+
+    if (!request.body) {
+        throw new HttpError(
+            400,
+            'Invalid JSON request.'
+        );
+    }
+
+    const reader = request.body.getReader();
+
+    const decoder = new TextDecoder('utf-8', {
+        fatal: true
+    });
+
+    let totalBytes = 0;
+    let raw = '';
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+
+            if (done) break;
+
+            totalBytes += value.byteLength;
+
+            if (totalBytes > maxBytes) {
+                throw new HttpError(
+                    413,
+                    'Request is too large.'
+                );
+            }
+
+            raw += decoder.decode(value, {
+                stream: true
+            });
+        }
+
+        raw += decoder.decode();
+
+    } catch (error) {
+        if (error instanceof HttpError) {
+            throw error;
+        }
+
+        throw new HttpError(
+            400,
+            'Invalid request body.'
+        );
+
+    } finally {
+        reader.releaseLock();
     }
 
     try {
@@ -30,8 +89,12 @@ export async function body(request, maxLength = 1600000) {
         }
 
         return value;
+
     } catch {
-        throw new HttpError(400, 'Invalid JSON request.');
+        throw new HttpError(
+            400,
+            'Invalid JSON request.'
+        );
     }
 }
 

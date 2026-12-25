@@ -1,31 +1,25 @@
 import { users, HttpError } from './domain.mjs';
-
 import { DocumentRepository } from './repository.mjs';
 import { DocumentService } from './service.mjs';
-
 import { UserRepository } from './userRepository.mjs';
 import { PasswordHasher } from './passwordHasher.mjs';
 import { AuthService } from './authService.mjs';
-
 import { SessionRepository } from './sessionRepository.mjs';
 import { SessionService } from './sessionService.mjs';
-
 import { AuthController } from './authController.mjs';
-
-import {
-    requireAuthenticatedUser
-} from './authMiddleware.mjs';
-
-import {
-    json,
-    body,
-    requireSameOrigin
-} from './http.mjs';
+import { requireAuthenticatedUser } from './authMiddleware.mjs';
+import { json, body, requireSameOrigin } from './http.mjs';
+import { RateLimitRepository } from './rateLimitRepository.mjs';
+import { RateLimitService } from './rateLimitService.mjs';
+import { AuthRateLimiter } from './authRateLimiter.mjs';
 
 export async function api(
     request,
     db,
-    { enableAuth = false } = {}
+    {
+        enableAuth = false,
+        clientIp = 'unknown'
+    } = {}
 ) {
     try {
         const path = new URL(request.url).pathname;
@@ -55,9 +49,20 @@ export async function api(
                     new PasswordHasher()
                 );
 
+                const rateLimitRepository =
+                    new RateLimitRepository(db);
+
+                const rateLimitService =
+                    new RateLimitService(rateLimitRepository);
+
+                const authRateLimiter =
+                    new AuthRateLimiter(rateLimitService);
+
                 const controller = new AuthController(
                     authService,
-                    sessionService
+                    sessionService,
+                    authRateLimiter,
+                    clientIp
                 );
 
                 return await controller.handle(request);
@@ -180,9 +185,20 @@ export async function api(
 
     } catch (error) {
         if (error instanceof HttpError) {
+            const headers = {};
+
+            if (
+                error.status === 429 &&
+                Number.isInteger(error.retryAfter)
+            ) {
+                headers['Retry-After'] =
+                    String(error.retryAfter);
+            }
+
             return json(
                 { error: error.message },
-                error.status
+                error.status,
+                headers
             );
         }
 

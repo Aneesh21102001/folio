@@ -1,148 +1,199 @@
 import { users, HttpError } from './domain.mjs';
+
 import { DocumentRepository } from './repository.mjs';
 import { DocumentService } from './service.mjs';
 
 import { UserRepository } from './userRepository.mjs';
 import { PasswordHasher } from './passwordHasher.mjs';
 import { AuthService } from './authService.mjs';
+
 import { SessionRepository } from './sessionRepository.mjs';
 import { SessionService } from './sessionService.mjs';
+
 import { AuthController } from './authController.mjs';
 
-import { json, body } from './http.mjs';
+import {
+    requireAuthenticatedUser
+} from './authMiddleware.mjs';
 
-export async function api(request, db, { enableAuth = false } = {}) {
-  try {
-    const url = new URL(request.url);
-    const path = url.pathname;
-    const method = request.method;
+import {
+    json,
+    body,
+    requireSameOrigin
+} from './http.mjs';
 
-    if (path.startsWith('/api/auth/')) {
-        if (!enableAuth) {
-            throw new HttpError(404, 'Endpoint not found.');
+export async function api(
+    request,
+    db,
+    { enableAuth = false } = {}
+) {
+    try {
+        const path = new URL(request.url).pathname;
+        const method = request.method;
+
+        if (path === '/api/health' && method === 'GET') {
+            return json({ status: 'ok' });
         }
 
-        const userRepository = new UserRepository(db);
-        const passwordHasher = new PasswordHasher();
+        let user;
+        let userRepository = null;
 
-        const authService = new AuthService(
-            userRepository,
-            passwordHasher
-        );
+        if (enableAuth) {
+            userRepository = new UserRepository(db);
 
-        const sessionRepository = new SessionRepository(db);
+            const sessionRepository =
+                new SessionRepository(db);
 
-        const sessionService = new SessionService(
-            sessionRepository,
+            const sessionService = new SessionService(
+                sessionRepository,
+                userRepository
+            );
+
+            if (path.startsWith('/api/auth/')) {
+                const authService = new AuthService(
+                    userRepository,
+                    new PasswordHasher()
+                );
+
+                const controller = new AuthController(
+                    authService,
+                    sessionService
+                );
+
+                return await controller.handle(request);
+            }
+
+            const authenticatedUser =
+                await requireAuthenticatedUser(
+                    request,
+                    sessionService
+                );
+
+            user = authenticatedUser.id;
+
+            if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+                requireSameOrigin(request);
+            }
+
+            if (path === '/api/users') {
+                throw new HttpError(
+                    404,
+                    'Endpoint not found.'
+                );
+            }
+
+        } else {
+            // Legacy assessment demo mode.
+
+            if (path.startsWith('/api/auth/')) {
+                throw new HttpError(
+                    404,
+                    'Endpoint not found.'
+                );
+            }
+
+            if (path === '/api/users' && method === 'GET') {
+                return json(users);
+            }
+
+            user = request.headers.get('x-demo-user');
+
+            if (!users.some((u) => u.id === user)) {
+                throw new HttpError(
+                    401,
+                    'Choose a demo user.'
+                );
+            }
+        }
+
+        const service = new DocumentService(
+            new DocumentRepository(db),
             userRepository
         );
 
-        const controller = new AuthController(
-            authService,
-            sessionService
+        if (path === '/api/documents') {
+            if (method === 'GET') {
+                return json(await service.list(user));
+            }
+
+            if (method === 'POST') {
+                return json(
+                    await service.create(
+                        user,
+                        await body(request)
+                    ),
+                    201
+                );
+            }
+        }
+
+        const match = path.match(
+            /^\/api\/documents\/([a-f0-9-]+)(?:\/(shares))?$/
         );
 
-        return await controller.handle(request);
-    }
+        if (match) {
+            const id = match[1];
 
-    // Health check
-    if (path === '/api/health' && method === 'GET') {
-      return json({ status: 'ok' });
-    }
+            if (
+                match[2] === 'shares' &&
+                (method === 'POST' || method === 'DELETE')
+            ) {
+                const data = await body(request);
 
-    // List demo users
-    if (path === '/api/users' && method === 'GET') {
-      return json(users);
-    }
+                const target =
+                    enableAuth && method === 'POST'
+                        ? data.email
+                        : data.userId;
 
-    // Validate demo user
-    const user = request.headers.get('x-demo-user');
+                return json(
+                    await service.share(
+                        id,
+                        user,
+                        target,
+                        method === 'POST',
+                        data.role
+                    )
+                );
+            }
 
-    if (!users.some((u) => u.id === user)) {
-      throw new HttpError(401, 'Choose a demo user.');
-    }
+            if (!match[2] && method === 'GET') {
+                return json(
+                    await service.get(id, user)
+                );
+            }
 
-    const repository = new DocumentRepository(db);
-    const service = new DocumentService(repository);
+            if (!match[2] && method === 'PUT') {
+                return json(
+                    await service.save(
+                        id,
+                        user,
+                        await body(request)
+                    )
+                );
+            }
+        }
 
-    // Documents
-    if (path === '/api/documents') {
-      if (method === 'GET') {
-        return json(await service.list(user));
-      }
-
-      if (method === 'POST') {
-        const data = await body(request);
-
-        return json(
-          await service.create(user, data),
-          201
+        throw new HttpError(
+            404,
+            'Endpoint not found.'
         );
-      }
+
+    } catch (error) {
+        if (error instanceof HttpError) {
+            return json(
+                { error: error.message },
+                error.status
+            );
+        }
+
+        console.error(JSON.stringify({
+            level: 'error',
+            event: 'api_failure',
+            message: error.message
+        }));
+
+        return json({
+            error: 'Something went wrong. Please try again.'
+        }, 500);
     }
-
-    // Document-specific routes
-    const match = path.match(
-      /^\/api\/documents\/([a-f0-9-]+)(?:\/(shares))?$/
-    );
-
-    if (match) {
-      const id = match[1];
-      const resource = match[2];
-
-      // Share / unshare document
-      if (
-        resource === 'shares' &&
-        (method === 'POST' || method === 'DELETE')
-      ) {
-        const data = await body(request);
-
-        return json(
-          await service.share(
-            id,
-            user,
-            data.userId,
-            method === 'POST',
-            data.role
-          )
-        );
-      }
-
-      // Get document
-      if (!resource && method === 'GET') {
-        return json(await service.get(id, user));
-      }
-
-      // Update document
-      if (!resource && method === 'PUT') {
-        const data = await body(request);
-
-        return json(
-          await service.save(id, user, data)
-        );
-      }
-    }
-
-    throw new HttpError(404, 'Endpoint not found.');
-  } catch (error) {
-    if (error instanceof HttpError) {
-      return json(
-        { error: error.message },
-        error.status
-      );
-    }
-
-    console.error(
-      JSON.stringify({
-        level: 'error',
-        event: 'api_failure',
-        message: error.message,
-      })
-    );
-
-    return json(
-      { error: 'Something went wrong. Please try again.' },
-      500
-    );
-  }
 }

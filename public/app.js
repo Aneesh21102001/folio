@@ -243,7 +243,7 @@ $('auth-form').onsubmit = async event => {
                 );
             }
 
-            await api('/auth/register', 'POST', {
+            const result = await api('/auth/register', 'POST', {
                 displayName,
                 email,
                 password
@@ -253,7 +253,19 @@ $('auth-form').onsubmit = async event => {
 
             setAuthMode('login');
 
-            toast('Account created. Please sign in.');
+            if (result.verificationRequired) {
+                if (result.verificationSent) {
+                    toast(
+                        'Account created. Check your email and verify your account before signing in.'
+                    );
+                } else {
+                    toast(
+                        'Account created, but verification email could not be sent. Try signing in later to request another email.'
+                    );
+                }
+            } else {
+                toast('Account created. Please sign in.');
+            }
 
         } else {
             const result = await api(

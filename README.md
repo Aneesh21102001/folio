@@ -4,6 +4,10 @@ Folio is a lightweight collaborative document editor designed for small teams. I
 
 The project prioritizes a reliable document lifecycle over replicating the full feature set of Google Docs.
 
+> For the enhanced development version, including Firebase
+> authentication, staging deployment and CI/CD,
+> see [DEVELOPMENT.md](DEVELOPMENT.md).
+
 **Live demo:** https://folio.nedunooria.workers.dev/
 
 ## Features

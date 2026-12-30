@@ -6,5 +6,7 @@ data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
-.env
 .dev.vars
+.dev.vars.*
+.env
+.env.*

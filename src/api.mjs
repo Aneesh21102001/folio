@@ -18,7 +18,8 @@ export async function api(
     db,
     {
         enableAuth = false,
-        clientIp = 'unknown'
+        clientIp = 'unknown',
+        firebaseProvider = null
     } = {}
 ) {
     try {
@@ -46,7 +47,8 @@ export async function api(
             if (path.startsWith('/api/auth/')) {
                 const authService = new AuthService(
                     userRepository,
-                    new PasswordHasher()
+                    new PasswordHasher(),
+                    firebaseProvider
                 );
 
                 const rateLimitRepository =

@@ -1,1 +1,1 @@
-VIDEO_URL=https://www.loom.com/share/d0a045843d0049829b33d92ecd159441
+PENDING — record the walkthrough using WALKTHROUGH-SCRIPT.md, upload to Loom or YouTube (unlisted), and replace this line with the verified viewing URL.

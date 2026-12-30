@@ -12,12 +12,23 @@ import {
 } from './sessionCookie.mjs';
 
 export class AuthController {
-    constructor(authService, sessionService) {
+    constructor(
+        authService,
+        sessionService,
+        authRateLimiter,
+        clientIp
+    ) {
         this.authService = authService;
         this.sessionService = sessionService;
+        this.authRateLimiter = authRateLimiter;
+        this.clientIp = clientIp;
     }
 
     async register(request) {
+        await this.authRateLimiter.checkRegistrationIp(
+            this.clientIp
+        );
+
         const input = await body(request, 8192);
 
         const user = await this.authService.register(input);
@@ -26,7 +37,15 @@ export class AuthController {
     }
 
     async login(request) {
+        await this.authRateLimiter.checkLoginIp(
+            this.clientIp
+        );
+
         const input = await body(request, 8192);
+
+        await this.authRateLimiter.checkLoginAccount(
+            input.email
+        );
 
         const user =
             await this.authService.verifyCredentials(input);

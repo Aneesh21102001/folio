@@ -40,4 +40,13 @@ export class SessionRepository {
 
         return result.meta.changes > 0;
     }
+
+    async deleteExpired(now) {
+        const result = await this.db.prepare(`
+            DELETE FROM sessions
+            WHERE expires_at <= ?
+        `).bind(now).run();
+
+        return result.meta.changes;
+    }
 }

@@ -1,0 +1,23 @@
+name = "folio-dev"
+main = "dist/server/index.js"
+
+compatibility_date = "2025-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+workers_dev = false
+preview_urls = false
+
+[vars]
+FOLIO_ENV = "development"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "folio-dev-db"
+database_id = "e0f4ac92-3e64-4e42-b525-91d614a32ae8"
+migrations_dir = "drizzle"
+
+[access.dev]
+aud = "folio-local-development"
+
+[access.dev.identity]
+email = "developer@example.com"

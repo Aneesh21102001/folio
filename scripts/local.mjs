@@ -1,14 +1,59 @@
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync } from 'node:fs';
-
 import { api } from '../src/api.mjs';
 import { openDatabase } from './sqlite.mjs';
+import { SessionRepository } from '../src/sessionRepository.mjs';
+import { RateLimitRepository } from '../src/rateLimitRepository.mjs';
+import { MaintenanceService } from '../src/maintenanceService.mjs';
+import { withSecurityHeaders } from '../src/securityHeaders.mjs';
 
 mkdirSync('data', { recursive: true });
 
 const db = openDatabase(
     process.env.DB_PATH || 'data/folio.sqlite'
 );
+
+const maintenance = new MaintenanceService(
+    new SessionRepository(db),
+    new RateLimitRepository(db)
+);
+
+let maintenanceRunning = false;
+
+async function runMaintenance() {
+    if (maintenanceRunning) return;
+
+    maintenanceRunning = true;
+
+    try {
+        const result = await maintenance.run();
+
+        console.log(JSON.stringify({
+            level: 'info',
+            event: 'maintenance_completed',
+            ...result
+        }));
+
+    } catch (error) {
+        console.error(JSON.stringify({
+            level: 'error',
+            event: 'maintenance_failed',
+            message: error.message
+        }));
+
+    } finally {
+        maintenanceRunning = false;
+    }
+}
+
+// Run immediately when the server starts.
+await runMaintenance();
+
+// Run every hour while the local server is running.
+setInterval(
+    runMaintenance,
+    60 * 60 * 1000
+).unref();
 
 const port = Number(process.env.PORT || 3000);
 const origin = `http://localhost:${port}`;
@@ -38,7 +83,9 @@ const server = createServer(async (req, res) => {
             });
 
             response = await api(request, db, {
-                enableAuth: true
+                enableAuth: true,
+
+                clientIp: req.socket.remoteAddress || 'unknown'
             });
 
         } else if (files[path]) {
@@ -61,9 +108,18 @@ const server = createServer(async (req, res) => {
             });
         }
 
+        response = withSecurityHeaders(response, origin);
+
+        const responseHeaders =
+            Object.fromEntries(response.headers);
+
+        if (response.status === 413) {
+            responseHeaders.Connection = 'close';
+        }
+
         res.writeHead(
             response.status,
-            Object.fromEntries(response.headers)
+            responseHeaders
         );
 
         res.end(
@@ -73,8 +129,21 @@ const server = createServer(async (req, res) => {
     } catch (error) {
         console.error(error.message);
 
-        res.writeHead(500);
-        res.end('Server error');
+        const response = withSecurityHeaders(
+            new Response('Server error', {
+                status: 500
+            }),
+            origin
+        );
+
+        res.writeHead(
+            response.status,
+            Object.fromEntries(response.headers)
+        );
+
+        res.end(
+            Buffer.from(await response.arrayBuffer())
+        );
     }
 });
 

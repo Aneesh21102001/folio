@@ -35,30 +35,61 @@ for (const [route, file, type] of [
 const code = `
 import { api } from './src/api.mjs';
 
+import {
+    withSecurityHeaders
+} from './src/securityHeaders.mjs';
+
 const assets = ${JSON.stringify(assets)};
 
 export default {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
+        if (!ctx?.access) {
+            return withSecurityHeaders(
+                new Response('Development access required.', {
+                    status: 403
+                }),
+                request.url
+            );
+        }
         const path = new URL(request.url).pathname;
 
+        let response;
+
         if (path.startsWith('/api/')) {
-            return api(request, env.DB);
-        }
+            if (env.FOLIO_ENV !== 'development') {
+                response = new Response(
+                    'Invalid environment configuration.',
+                    { status: 503 }
+                );
+            } else {
+                response = await api(request, env.DB, {
+                    enableAuth: true,
 
-        const asset = assets[path];
-
-        if (!asset) {
-            return new Response('Not found', {
-                status: 404
-            });
-        }
-
-        return new Response(asset.body, {
-            headers: {
-                'Content-Type': asset.type + '; charset=utf-8',
-                'X-Content-Type-Options': 'nosniff'
+                    clientIp:
+                        request.headers.get('CF-Connecting-IP') ||
+                        'unknown'
+                });
             }
-        });
+
+        } else {
+            const asset = assets[path];
+
+            response = asset
+                ? new Response(asset.body, {
+                    headers: {
+                        'Content-Type':
+                            asset.type + '; charset=utf-8'
+                    }
+                })
+                : new Response('Not found', {
+                    status: 404
+                });
+        }
+
+        return withSecurityHeaders(
+            response,
+            request.url
+        );
     }
 };
 `;

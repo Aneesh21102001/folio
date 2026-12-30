@@ -59,4 +59,41 @@ export class UserRepository {
 
         return result !== null;
     }
+
+    async createFirebaseUser(user) {
+        const result = await this.db.prepare(`
+            INSERT INTO users (
+                id,
+                email,
+                display_name,
+                password_hash,
+                created_at,
+                auth_provider,
+                external_id
+            )
+            VALUES (?, ?, ?, '', ?, 'firebase', ?)
+            ON CONFLICT DO NOTHING
+        `).bind(
+            user.id,
+            user.email,
+            user.display_name,
+            user.created_at,
+            user.external_id
+        ).run();
+
+        return result.meta.changes === 1;
+    }
+
+    async findByFirebaseUid(uid) {
+        return this.db.prepare(`
+            SELECT
+                id,
+                email,
+                display_name,
+                created_at
+            FROM users
+            WHERE auth_provider = 'firebase'
+            AND external_id = ?
+        `).bind(uid).first();
+    }
 }

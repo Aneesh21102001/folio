@@ -34,23 +34,48 @@ for (const [route, file, type] of [
 
 const code = `
 import { api } from './src/api.mjs';
+import {
+    checkDevAccess,
+    createDevAccessCookie,
+    hasValidDevCookie
+} from './src/devAccess.mjs';
 
 import {
     withSecurityHeaders
 } from './src/securityHeaders.mjs';
 
+import {
+    FirebaseAuthProvider
+} from './src/firebaseAuthProvider.mjs';
+
+import {
+    MaintenanceService
+} from './src/maintenanceService.mjs';
+
+import {
+    SessionRepository
+} from './src/sessionRepository.mjs';
+
+import {
+    RateLimitRepository
+} from './src/rateLimitRepository.mjs';
+
 const assets = ${JSON.stringify(assets)};
 
 export default {
     async fetch(request, env, ctx) {
-        if (!ctx?.access) {
+        const denied = checkDevAccess(
+            request,
+            env.FOLIO_DEV_ACCESS_SECRET
+        );
+
+        if (denied) {
             return withSecurityHeaders(
-                new Response('Development access required.', {
-                    status: 403
-                }),
+                denied,
                 request.url
             );
         }
+
         const path = new URL(request.url).pathname;
 
         let response;
@@ -61,16 +86,30 @@ export default {
                     'Invalid environment configuration.',
                     { status: 503 }
                 );
+
+            } else if (
+                typeof env.FIREBASE_API_KEY !== 'string' ||
+                !env.FIREBASE_API_KEY.trim()
+            ) {
+                response = new Response(
+                    'Authentication is not configured.',
+                    { status: 503 }
+                );
+
             } else {
+                const firebaseProvider = new FirebaseAuthProvider(
+                    env.FIREBASE_API_KEY
+                );
+
                 response = await api(request, env.DB, {
                     enableAuth: true,
+                    firebaseProvider,
 
                     clientIp:
                         request.headers.get('CF-Connecting-IP') ||
                         'unknown'
                 });
             }
-
         } else {
             const asset = assets[path];
 
@@ -86,10 +125,57 @@ export default {
                 });
         }
 
+        if (
+            path === '/' &&
+            request.method === 'GET' &&
+            response.ok &&
+            !hasValidDevCookie(
+                request,
+                env.FOLIO_DEV_ACCESS_SECRET
+            )
+        ) {
+            response.headers.append(
+                'Set-Cookie',
+                createDevAccessCookie(
+                    request,
+                    env.FOLIO_DEV_ACCESS_SECRET
+                )
+            );
+
+            response.headers.set(
+                'Cache-Control',
+                'no-store'
+            );
+        }
+
         return withSecurityHeaders(
             response,
             request.url
         );
+    },
+
+    async scheduled(controller, env, ctx) {
+        if (env.FOLIO_ENV !== 'development') {
+            throw new Error(
+                'Invalid maintenance environment configuration'
+            );
+        }
+
+        const maintenanceService = new MaintenanceService(
+            new SessionRepository(env.DB),
+            new RateLimitRepository(env.DB)
+        );
+
+        const result = await maintenanceService.run();
+
+        console.log(JSON.stringify({
+            level: 'info',
+            event: 'maintenance_completed',
+            cron: controller.cron,
+
+            expiredSessions: result.expiredSessions,
+            expiredRateLimits: result.expiredRateLimits
+        }));
     }
 };
 `;

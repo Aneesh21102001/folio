@@ -29,7 +29,8 @@ test('migrations apply automatically and are not repeated', async () => {
                 '0000_documents.sql',
                 '0001_share_roles.sql',
                 '0002_authentication.sql',
-                '0003_auth_rate_limits.sql'
+                '0003_auth_rate_limits.sql',
+                '0004_external_identity.sql'
             ]
         );
 

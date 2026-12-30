@@ -31,9 +31,17 @@ export class AuthController {
 
         const input = await body(request, 8192);
 
-        const user = await this.authService.register(input);
+        const result = await this.authService.register(input);
 
-        return json({ user }, 201);
+        if (result.verificationRequired) {
+            return json({
+                email: result.email,
+                verificationRequired: true,
+                verificationSent: result.verificationSent
+            }, 201);
+        }
+
+        return json({ user: result }, 201);
     }
 
     async login(request) {
